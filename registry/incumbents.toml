@@ -2282,3 +2282,10 @@ apps = ["Komga"]
 [[incumbent]]
 id = "kavita"
 name = "Kavita"
+
+[[incumbent]]
+id = "popclip"
+name = "PopClip"
+maker = "Pilotmoon Software"
+apps = ["PopClip"]
+os = ["macos"]
