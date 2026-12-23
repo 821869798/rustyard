@@ -13,6 +13,6 @@ alternatives_to = [
 keywords = ["snipdo", "context-menu", "translate", "search", "snippets", "text-actions", "direct2d"]
 
 [install.windows]
-type = "exe"
-asset_pattern = "MioClip-*-windows-x86_64-setup.exe"
+type = "zip"
+asset_pattern = "MioClip-*-windows-x86_64.zip"
 arches = ["x86_64"]
