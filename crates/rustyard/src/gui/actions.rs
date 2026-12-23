@@ -312,14 +312,47 @@ impl Rustyard {
         let (pulled, present) = (self.index.blocked.clone(), self.present.clone());
         move |app| {
             let receipt = installed.iter().find(|r| r.id == app.id());
-            if receipt.is_none()
-                && let Some(here) = present.iter().find(|p| p.id == app.id())
-                && here.manager.has_installed(&here.package)
+            if let Some(here) = Self::copy_to_manage(&config, receipt, &present, app)
+                && let Some(managed) =
+                    Self::manage_or_stop(app, here, here.manager.has_installed(&here.package), &pulled)
             {
-                return install::adopt(app, here, &pulled).map_err(|e| dates::in_text(&e.to_string()));
+                return managed;
             }
             install::plan_for(app, &host, &config, receipt, &pulled).map_err(|e| dates::in_text(&e.to_string()))
         }
+    }
+
+    pub(super) fn manage_or_stop(
+        app: &App,
+        here: &oxidize::Present,
+        has: Result<bool, rustyard_core::pkgmgr::TimedOut>,
+        pulled: &[rustyard_core::policy::Block],
+    ) -> Option<Result<Plan, String>> {
+        match has {
+            Ok(true) => Some(install::adopt(app, here, pulled).map_err(|e| dates::in_text(&e.to_string()))),
+            Ok(false) => None,
+            Err(rustyard_core::pkgmgr::TimedOut) => Some(Err(install::no_answer(here.manager, &app.manifest.name))),
+        }
+    }
+
+    pub(super) fn copy_to_manage<'a>(
+        config: &Config,
+        receipt: Option<&Receipt>,
+        present: &'a [oxidize::Present],
+        app: &App,
+    ) -> Option<&'a oxidize::Present> {
+        if receipt.is_some() || !config.use_package_managers {
+            return None;
+        }
+        present.iter().find(|p| p.id == app.id())
+    }
+
+    fn ask_package_managers(&self) -> Task<Message> {
+        if !self.config.use_package_managers {
+            return Task::none();
+        }
+        let (index, host) = (self.index.clone(), self.host.clone());
+        work(move || oxidize::installed(&index.apps, &host).present, Message::Present)
     }
 
     fn sync(&mut self) -> Task<Message> {
@@ -859,8 +892,6 @@ impl Rustyard {
                 }
             }
             Message::Scan => {
-                let (index, host) = (self.index.clone(), self.host.clone());
-                let present = work(move || oxidize::installed(&index.apps, &host), Message::Present);
                 let index = self.index.clone();
                 let programs = work(
                     move || {
@@ -881,7 +912,7 @@ impl Rustyard {
                     },
                     Message::Scanned,
                 );
-                return Task::batch([programs, present]);
+                return Task::batch([programs, self.ask_package_managers()]);
             }
             Message::Present(present) => {
                 self.present = present;
@@ -908,6 +939,7 @@ impl Rustyard {
                 self.config.use_package_managers = on;
                 self.plans.clear();
                 self.save_config();
+                return self.ask_package_managers();
             }
             Message::InstallWith(choice) => {
                 self.config.install_with = choice;

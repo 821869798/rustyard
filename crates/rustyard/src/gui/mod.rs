@@ -1080,7 +1080,10 @@ impl Rustyard {
     }
 
     fn unmanaged(&self, id: &str) -> Option<&oxidize::Present> {
-        self.present.iter().find(|p| p.id == id && self.receipt(id).is_none())
+        let allowed = self.config.use_package_managers;
+        self.present
+            .iter()
+            .find(|p| allowed && p.id == id && self.receipt(id).is_none())
     }
 
     fn busy_label(&self, id: &str) -> Option<String> {
